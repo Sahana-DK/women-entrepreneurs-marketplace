@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { X, Sparkles, Image, Check, AlertCircle, Wand2, Tag, DollarSign, Layers } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || 'http://localhost:5000';
 // Aesthetic preset images for quick artisan product creation
 const IMAGE_PRESETS = [
   { label: 'Botanical Skincare', url: 'https://images.unsplash.com/photo-1608248597359-5613524b0790?auto=format&fit=crop&w=800&q=80' },
@@ -56,7 +58,7 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
     setErrorMessage('');
 
     try {
-      const res = await fetch('http://localhost:5000/api/ai/generate-description', {
+      const res = await fetch(`${API_BASE_URL}/api/ai/generate-description`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -125,7 +127,7 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
     };
 
     try {
-      const res = await fetch('http://localhost:5000/api/products', {
+      const res = await fetch(`${API_BASE_URL}/api/products`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

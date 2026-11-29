@@ -1,6 +1,19 @@
+
 import React, { useState } from 'react';
-import { X, ShieldCheck, Heart, ShoppingBag, CheckCircle2, Truck, CreditCard, Banknote, ArrowRight } from 'lucide-react';
+import {
+  X,
+  ShieldCheck,
+  Heart,
+  ShoppingBag,
+  CheckCircle2,
+  Truck,
+  CreditCard,
+  Banknote
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 export default function CheckoutModal({
   isOpen,
@@ -27,7 +40,11 @@ export default function CheckoutModal({
 
   if (!isOpen) return null;
 
-  const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const subtotal = cartItems.reduce(
+    (sum, item) => sum + item.price * item.quantity,
+    0
+  );
+
   const shipping = subtotal > 75 ? 0 : 9.99;
   const total = subtotal + shipping;
 
@@ -56,18 +73,24 @@ export default function CheckoutModal({
         artisan: item.artisan
       })),
       total: Number(total.toFixed(2)),
-      paymentMethod: formData.paymentMethod === 'card' 
-        ? 'Credit Card (Mock Auth)' 
-        : formData.paymentMethod === 'upi' 
-        ? 'UPI / Direct Bank Transfer' 
-        : 'Cash on Delivery'
+      paymentMethod:
+        formData.paymentMethod === 'card'
+          ? 'Credit Card (Mock Auth)'
+          : formData.paymentMethod === 'upi'
+          ? 'UPI / Direct Bank Transfer'
+          : 'Cash on Delivery'
     };
 
     try {
-      const headers = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
+      const headers = {
+        'Content-Type': 'application/json'
+      };
 
-      const res = await fetch('http://localhost:5000/api/orders/place', {
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+
+      const res = await fetch(`${API_BASE_URL}/api/orders/place`, {
         method: 'POST',
         headers,
         body: JSON.stringify(payload)
@@ -78,28 +101,16 @@ export default function CheckoutModal({
         setOrderConfirmed(data.data);
         onOrderSuccess(data.data);
       } else {
-        // Fallback for offline or sandbox mode
-        const fallbackOrder = {
-          id: `ord-${Math.floor(1000 + Math.random() * 9000)}`,
-          status: 'Processing',
-          trackingNumber: `WB-IN-${Math.floor(10000 + Math.random() * 90000)}`,
-          createdAt: new Date().toISOString(),
-          ...payload
-        };
-        setOrderConfirmed(fallbackOrder);
-        onOrderSuccess(fallbackOrder);
+        const errorData = await res.json().catch(() => ({}));
+        setError(
+          errorData.message ||
+          'Unable to place your order. Please try again.'
+        );
       }
     } catch {
-      // Local simulated order when offline
-      const fallbackOrder = {
-        id: `ord-${Math.floor(1000 + Math.random() * 9000)}`,
-        status: 'Processing',
-        trackingNumber: `WB-IN-${Math.floor(10000 + Math.random() * 90000)}`,
-        createdAt: new Date().toISOString(),
-        ...payload
-      };
-      setOrderConfirmed(fallbackOrder);
-      onOrderSuccess(fallbackOrder);
+      setError(
+        'Could not connect to the server. Please check your connection and try again.'
+      );
     } finally {
       setLoading(false);
     }
@@ -107,34 +118,48 @@ export default function CheckoutModal({
 
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto bg-warm-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+
       <div className="bg-white w-full max-w-3xl rounded-3xl shadow-2xl border border-warm-200 overflow-hidden animate-fade-in my-8">
-        
+
         {/* Header */}
         <div className="p-6 bg-gradient-to-r from-dusty-light via-rose-50 to-warm-50 border-b border-rose-200/60 flex items-center justify-between">
+
           <div className="flex items-center gap-3">
+
             <div className="w-10 h-10 rounded-full bg-rose-700 text-white flex items-center justify-center shadow-soft">
               <ShoppingBag className="w-5 h-5" />
             </div>
+
             <div>
               <h2 className="font-serif text-xl font-bold text-warm-900">
-                {orderConfirmed ? 'Order Confirmed!' : 'Secure Artisan Checkout'}
+                {orderConfirmed
+                  ? 'Order Confirmed!'
+                  : 'Secure Artisan Checkout'}
               </h2>
+
               <p className="text-xs text-warm-600">
-                {orderConfirmed ? 'Your purchase is on its way to creation.' : 'Direct financial empowerment for women artisans.'}
+                {orderConfirmed
+                  ? 'Your purchase is on its way to creation.'
+                  : 'Direct financial empowerment for women artisans.'}
               </p>
             </div>
+
           </div>
+
           <button
             onClick={onClose}
             className="p-2 rounded-full text-warm-400 hover:text-warm-700 hover:bg-white/80 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
+
         </div>
 
         {/* Content Body */}
         {orderConfirmed ? (
+
           <div className="p-8 text-center space-y-6">
+
             <div className="w-16 h-16 rounded-full bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto shadow-inner">
               <CheckCircle2 className="w-10 h-10 text-emerald-600" />
             </div>
@@ -143,34 +168,58 @@ export default function CheckoutModal({
               <span className="text-xs font-bold uppercase tracking-wider text-rose-700 bg-rose-50 px-3 py-1 rounded-full border border-rose-200">
                 Order #{orderConfirmed.id}
               </span>
+
               <h3 className="font-serif text-2xl font-bold text-warm-900 mt-3">
                 Thank you, {orderConfirmed.customerName}!
               </h3>
+
               <p className="text-xs text-warm-600 max-w-md mx-auto mt-2">
-                We’ve received your order. 100% of the proceeds will be disbursed directly to the independent women artisans who crafted your items.
+                We’ve received your order. 100% of the proceeds will be
+                disbursed directly to the independent women artisans who
+                crafted your items.
               </p>
             </div>
 
             {/* Tracking box */}
             <div className="max-w-md mx-auto p-4 rounded-2xl bg-warm-50 border border-warm-200 text-left space-y-2 text-xs">
+
               <div className="flex justify-between items-center">
-                <span className="text-warm-500 font-medium">Tracking Number:</span>
-                <span className="font-mono font-bold text-warm-900">{orderConfirmed.trackingNumber}</span>
+                <span className="text-warm-500 font-medium">
+                  Tracking Number:
+                </span>
+                <span className="font-mono font-bold text-warm-900">
+                  {orderConfirmed.trackingNumber}
+                </span>
               </div>
+
               <div className="flex justify-between items-center">
-                <span className="text-warm-500 font-medium">Fulfillment Status:</span>
+                <span className="text-warm-500 font-medium">
+                  Fulfillment Status:
+                </span>
                 <span className="font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                   {orderConfirmed.status}
                 </span>
               </div>
+
               <div className="flex justify-between items-center">
-                <span className="text-warm-500 font-medium">Total Paid:</span>
-                <span className="font-bold text-rose-800">${Number(orderConfirmed.total).toFixed(2)}</span>
+                <span className="text-warm-500 font-medium">
+                  Total Paid:
+                </span>
+                <span className="font-bold text-rose-800">
+                  ${Number(orderConfirmed.total).toFixed(2)}
+                </span>
               </div>
+
               <div className="flex justify-between items-center">
-                <span className="text-warm-500 font-medium">Delivery Destination:</span>
-                <span className="text-warm-800 text-right">{orderConfirmed.shippingAddress?.street}, {orderConfirmed.shippingAddress?.city}</span>
+                <span className="text-warm-500 font-medium">
+                  Delivery Destination:
+                </span>
+                <span className="text-warm-800 text-right">
+                  {orderConfirmed.shippingAddress?.street},{' '}
+                  {orderConfirmed.shippingAddress?.city}
+                </span>
               </div>
+
             </div>
 
             <div className="flex flex-col sm:flex-row justify-center gap-3 pt-4">
@@ -181,9 +230,13 @@ export default function CheckoutModal({
                 Continue Exploring Marketplace
               </button>
             </div>
+
           </div>
+
         ) : (
+
           <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
+
             {error && (
               <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
                 {error}
@@ -191,86 +244,123 @@ export default function CheckoutModal({
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-              
+
               {/* Left Column: Shipping & Payment Details */}
               <div className="lg:col-span-7 space-y-5">
+
                 <div>
                   <h3 className="font-serif text-sm font-bold text-warm-900 mb-3 flex items-center gap-2">
                     <Truck className="w-4 h-4 text-rose-700" />
                     <span>Shipping Destination</span>
                   </h3>
-                  
+
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+
                     <div>
-                      <label className="block text-warm-700 font-medium mb-1">Full Name</label>
+                      <label className="block text-warm-700 font-medium mb-1">
+                        Full Name
+                      </label>
                       <input
                         type="text"
                         required
                         value={formData.name}
-                        onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                        onChange={e =>
+                          setFormData({ ...formData, name: e.target.value })
+                        }
                         className="w-full px-3.5 py-2 rounded-xl border border-warm-300 focus:ring-2 focus:ring-rose-400 focus:outline-none"
                       />
                     </div>
+
                     <div>
-                      <label className="block text-warm-700 font-medium mb-1">Email Address</label>
+                      <label className="block text-warm-700 font-medium mb-1">
+                        Email Address
+                      </label>
                       <input
                         type="email"
                         required
                         value={formData.email}
-                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                        onChange={e =>
+                          setFormData({ ...formData, email: e.target.value })
+                        }
                         className="w-full px-3.5 py-2 rounded-xl border border-warm-300 focus:ring-2 focus:ring-rose-400 focus:outline-none"
                       />
                     </div>
+
                     <div className="sm:col-span-2">
-                      <label className="block text-warm-700 font-medium mb-1">Street Address</label>
+                      <label className="block text-warm-700 font-medium mb-1">
+                        Street Address
+                      </label>
                       <input
                         type="text"
                         required
                         value={formData.street}
-                        onChange={(e) => setFormData({ ...formData, street: e.target.value })}
+                        onChange={e =>
+                          setFormData({ ...formData, street: e.target.value })
+                        }
                         className="w-full px-3.5 py-2 rounded-xl border border-warm-300 focus:ring-2 focus:ring-rose-400 focus:outline-none"
                       />
                     </div>
+
                     <div>
-                      <label className="block text-warm-700 font-medium mb-1">City</label>
+                      <label className="block text-warm-700 font-medium mb-1">
+                        City
+                      </label>
                       <input
                         type="text"
                         required
                         value={formData.city}
-                        onChange={(e) => setFormData({ ...formData, city: e.target.value })}
+                        onChange={e =>
+                          setFormData({ ...formData, city: e.target.value })
+                        }
                         className="w-full px-3.5 py-2 rounded-xl border border-warm-300 focus:ring-2 focus:ring-rose-400 focus:outline-none"
                       />
                     </div>
+
                     <div>
-                      <label className="block text-warm-700 font-medium mb-1">State / Province</label>
+                      <label className="block text-warm-700 font-medium mb-1">
+                        State / Province
+                      </label>
                       <input
                         type="text"
                         required
                         value={formData.state}
-                        onChange={(e) => setFormData({ ...formData, state: e.target.value })}
+                        onChange={e =>
+                          setFormData({ ...formData, state: e.target.value })
+                        }
                         className="w-full px-3.5 py-2 rounded-xl border border-warm-300 focus:ring-2 focus:ring-rose-400 focus:outline-none"
                       />
                     </div>
+
                     <div>
-                      <label className="block text-warm-700 font-medium mb-1">Postal Code</label>
+                      <label className="block text-warm-700 font-medium mb-1">
+                        Postal Code
+                      </label>
                       <input
                         type="text"
                         required
                         value={formData.postalCode}
-                        onChange={(e) => setFormData({ ...formData, postalCode: e.target.value })}
+                        onChange={e =>
+                          setFormData({ ...formData, postalCode: e.target.value })
+                        }
                         className="w-full px-3.5 py-2 rounded-xl border border-warm-300 focus:ring-2 focus:ring-rose-400 focus:outline-none"
                       />
                     </div>
+
                     <div>
-                      <label className="block text-warm-700 font-medium mb-1">Country</label>
+                      <label className="block text-warm-700 font-medium mb-1">
+                        Country
+                      </label>
                       <input
                         type="text"
                         required
                         value={formData.country}
-                        onChange={(e) => setFormData({ ...formData, country: e.target.value })}
+                        onChange={e =>
+                          setFormData({ ...formData, country: e.target.value })
+                        }
                         className="w-full px-3.5 py-2 rounded-xl border border-warm-300 focus:ring-2 focus:ring-rose-400 focus:outline-none"
                       />
                     </div>
+
                   </div>
                 </div>
 
@@ -280,49 +370,77 @@ export default function CheckoutModal({
                     <CreditCard className="w-4 h-4 text-rose-700" />
                     <span>Payment Method</span>
                   </h3>
-                  
+
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+
                     <button
                       type="button"
-                      onClick={() => setFormData({ ...formData, paymentMethod: 'card' })}
+                      onClick={() =>
+                        setFormData({ ...formData, paymentMethod: 'card' })
+                      }
                       className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                         formData.paymentMethod === 'card'
                           ? 'border-rose-600 bg-rose-50/60 ring-2 ring-rose-200'
                           : 'border-warm-200 bg-white hover:bg-warm-50'
                       }`}
                     >
-                      <CreditCard className={`w-4 h-4 mb-2 ${formData.paymentMethod === 'card' ? 'text-rose-700' : 'text-warm-500'}`} />
+                      <CreditCard className={`w-4 h-4 mb-2 ${
+                        formData.paymentMethod === 'card'
+                          ? 'text-rose-700'
+                          : 'text-warm-500'
+                      }`} />
                       <span className="font-bold text-warm-900">Card</span>
-                      <span className="text-[10px] text-warm-500">Secure Instant</span>
+                      <span className="text-[10px] text-warm-500">
+                        Secure Instant
+                      </span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setFormData({ ...formData, paymentMethod: 'upi' })}
+                      onClick={() =>
+                        setFormData({ ...formData, paymentMethod: 'upi' })
+                      }
                       className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                         formData.paymentMethod === 'upi'
                           ? 'border-rose-600 bg-rose-50/60 ring-2 ring-rose-200'
                           : 'border-warm-200 bg-white hover:bg-warm-50'
                       }`}
                     >
-                      <Banknote className={`w-4 h-4 mb-2 ${formData.paymentMethod === 'upi' ? 'text-rose-700' : 'text-warm-500'}`} />
+                      <Banknote className={`w-4 h-4 mb-2 ${
+                        formData.paymentMethod === 'upi'
+                          ? 'text-rose-700'
+                          : 'text-warm-500'
+                      }`} />
                       <span className="font-bold text-warm-900">UPI / QR</span>
-                      <span className="text-[10px] text-warm-500">Direct Artisan</span>
+                      <span className="text-[10px] text-warm-500">
+                        Direct Artisan
+                      </span>
                     </button>
 
                     <button
                       type="button"
-                      onClick={() => setFormData({ ...formData, paymentMethod: 'cod' })}
+                      onClick={() =>
+                        setFormData({ ...formData, paymentMethod: 'cod' })
+                      }
                       className={`p-3 rounded-2xl border text-left flex flex-col justify-between transition-all ${
                         formData.paymentMethod === 'cod'
                           ? 'border-rose-600 bg-rose-50/60 ring-2 ring-rose-200'
                           : 'border-warm-200 bg-white hover:bg-warm-50'
                       }`}
                     >
-                      <Truck className={`w-4 h-4 mb-2 ${formData.paymentMethod === 'cod' ? 'text-rose-700' : 'text-warm-500'}`} />
-                      <span className="font-bold text-warm-900">Pay on Arrival</span>
-                      <span className="text-[10px] text-warm-500">Upon Delivery</span>
+                      <Truck className={`w-4 h-4 mb-2 ${
+                        formData.paymentMethod === 'cod'
+                          ? 'text-rose-700'
+                          : 'text-warm-500'
+                      }`} />
+                      <span className="font-bold text-warm-900">
+                        Pay on Arrival
+                      </span>
+                      <span className="text-[10px] text-warm-500">
+                        Upon Delivery
+                      </span>
                     </button>
+
                   </div>
                 </div>
 
@@ -330,43 +448,76 @@ export default function CheckoutModal({
 
               {/* Right Column: Order Summary & Impact */}
               <div className="lg:col-span-5 bg-warm-50/80 p-5 rounded-2xl border border-warm-200 space-y-4">
-                <h3 className="font-serif text-sm font-bold text-warm-900">Order Summary ({cartItems.length} items)</h3>
-                
+
+                <h3 className="font-serif text-sm font-bold text-warm-900">
+                  Order Summary ({cartItems.length} items)
+                </h3>
+
                 <div className="max-h-48 overflow-y-auto space-y-2.5 pr-1 divide-y divide-warm-200/60">
-                  {cartItems.map((item) => (
-                    <div key={item.id} className="pt-2 flex items-center justify-between text-xs gap-3">
+
+                  {cartItems.map(item => (
+                    <div
+                      key={item.id}
+                      className="pt-2 flex items-center justify-between text-xs gap-3"
+                    >
                       <div className="flex items-center gap-2 overflow-hidden">
-                        <img src={item.images?.[0]} alt={item.title} className="w-10 h-10 rounded-lg object-cover bg-warm-200 flex-shrink-0" />
+                        <img
+                          src={item.images?.[0]}
+                          alt={item.title}
+                          className="w-10 h-10 rounded-lg object-cover bg-warm-200 flex-shrink-0"
+                        />
+
                         <div className="truncate">
-                          <p className="font-medium text-warm-900 truncate">{item.title}</p>
-                          <p className="text-[10px] text-rose-700">Qty: {item.quantity} • By {item.artisan?.name}</p>
+                          <p className="font-medium text-warm-900 truncate">
+                            {item.title}
+                          </p>
+                          <p className="text-[10px] text-rose-700">
+                            Qty: {item.quantity} • By {item.artisan?.name}
+                          </p>
                         </div>
                       </div>
-                      <span className="font-bold text-warm-900 whitespace-nowrap">${(item.price * item.quantity).toFixed(2)}</span>
+
+                      <span className="font-bold text-warm-900 whitespace-nowrap">
+                        ${(item.price * item.quantity).toFixed(2)}
+                      </span>
                     </div>
                   ))}
+
                 </div>
 
                 <div className="border-t border-warm-200 pt-3 space-y-1.5 text-xs text-warm-600">
+
                   <div className="flex justify-between">
                     <span>Items Subtotal</span>
-                    <span className="font-medium text-warm-900">${subtotal.toFixed(2)}</span>
+                    <span className="font-medium text-warm-900">
+                      ${subtotal.toFixed(2)}
+                    </span>
                   </div>
+
                   <div className="flex justify-between">
                     <span>Estimated Shipping</span>
-                    <span>{shipping === 0 ? <strong className="text-emerald-700">FREE</strong> : `$${shipping.toFixed(2)}`}</span>
+                    <span>
+                      {shipping === 0
+                        ? <strong className="text-emerald-700">FREE</strong>
+                        : `$${shipping.toFixed(2)}`}
+                    </span>
                   </div>
+
                   <div className="flex justify-between text-sm font-bold text-warm-900 pt-2 border-t border-warm-200">
                     <span>Total Due</span>
-                    <span className="font-serif text-base text-rose-800">${total.toFixed(2)}</span>
+                    <span className="font-serif text-base text-rose-800">
+                      ${total.toFixed(2)}
+                    </span>
                   </div>
+
                 </div>
 
                 {/* Direct Impact Badge */}
                 <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
                   <Heart className="w-4 h-4 text-rose-600 fill-rose-600 flex-shrink-0 mt-0.5" />
                   <p className="text-[11px] leading-relaxed">
-                    <strong>100% of the profits</strong> from this order go directly to the artisan women makers.
+                    <strong>100% of the profits</strong> from this order go
+                    directly to the artisan women makers.
                   </p>
                 </div>
 
@@ -376,12 +527,18 @@ export default function CheckoutModal({
                   className="w-full py-3.5 px-6 rounded-full text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 shadow-soft flex items-center justify-center gap-2 transition-all disabled:opacity-50"
                 >
                   <ShieldCheck className="w-4 h-4" />
-                  <span>{loading ? 'Processing Order...' : `Place Order • $${total.toFixed(2)}`}</span>
+                  <span>
+                    {loading
+                      ? 'Processing Order...'
+                      : `Place Order • $${total.toFixed(2)}`}
+                  </span>
                 </button>
+
               </div>
 
             </div>
           </form>
+
         )}
 
       </div>
