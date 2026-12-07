@@ -1,7 +1,44 @@
 import jwt from 'jsonwebtoken';
-import { findUserById } from '../data/userData.js';
+import { findUserById, upsertMemoryUser } from '../data/userData.js';
+import { User } from '../models/User.js';
+import { isMongoConnected } from '../config/db.js';
 
-export const verifyToken = (req, res, next) => {
+const getJwtSecret = () =>
+  process.env.JWT_SECRET || 'shecommerce_jwt_secret_key_empower_women_2026';
+
+/**
+ * Resolve a user from MongoDB (primary when connected) or in-memory store.
+ * Ensures newly registered accounts persist across server restarts in production.
+ */
+export const resolveUserById = async (id) => {
+  if (!id) return null;
+
+  if (isMongoConnected()) {
+    try {
+      const mongoUser = await User.findOne({ id });
+      if (mongoUser) {
+        return upsertMemoryUser(mongoUser);
+      }
+    } catch {
+      // Fall back to memory store if query fails transiently
+    }
+  }
+
+  return findUserById(id);
+};
+
+const toSafeReqUser = (user) => ({
+  id: user.id,
+  name: user.name,
+  email: user.email,
+  role: user.role,
+  avatar: user.avatar,
+  businessName: user.businessName,
+  craftCategory: user.craftCategory,
+  isVerified: user.isVerified
+});
+
+export const verifyToken = async (req, res, next) => {
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -14,10 +51,9 @@ export const verifyToken = (req, res, next) => {
   const token = authHeader.split(' ')[1];
 
   try {
-    const secret = process.env.JWT_SECRET || 'shecommerce_jwt_secret_key_empower_women_2026';
-    const decoded = jwt.verify(token, secret);
+    const decoded = jwt.verify(token, getJwtSecret());
+    const user = await resolveUserById(decoded.id);
 
-    const user = findUserById(decoded.id);
     if (!user) {
       return res.status(401).json({
         success: false,
@@ -25,27 +61,33 @@ export const verifyToken = (req, res, next) => {
       });
     }
 
-    // Attach safe user profile to request object
-    req.user = {
-      id: user.id,
-      name: user.name,
-      email: user.email,
-      role: user.role,
-      avatar: user.avatar,
-      businessName: user.businessName,
-      craftCategory: user.craftCategory,
-      isVerified: user.isVerified
-    };
-
+    req.user = toSafeReqUser(user);
     next();
   } catch (err) {
     return res.status(401).json({
       success: false,
-      message: err.name === 'TokenExpiredError' 
-        ? 'Session expired. Please log in again.' 
+      message: err.name === 'TokenExpiredError'
+        ? 'Session expired. Please log in again.'
         : 'Invalid or malformed authentication token.'
     });
   }
+};
+
+export const optionalAuth = async (req, res, next) => {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.split(' ')[1];
+    try {
+      const decoded = jwt.verify(token, getJwtSecret());
+      const user = await resolveUserById(decoded.id);
+      if (user) {
+        req.user = toSafeReqUser(user);
+      }
+    } catch {
+      // Ignore invalid/expired token for optional guest endpoints
+    }
+  }
+  next();
 };
 
 export const requireRole = (...allowedRoles) => {

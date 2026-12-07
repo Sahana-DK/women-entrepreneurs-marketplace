@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Plus,
   Trash2,
@@ -15,10 +15,8 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { API_BASE_URL } from '../../config/api';
 import AddProductModal from './AddProductModal';
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 export default function SellerStudio({
   products,
@@ -36,26 +34,60 @@ export default function SellerStudio({
   const [isError, setIsError] = useState(false);
   const [updatingOrderId, setUpdatingOrderId] = useState(null);
   const [deletingProductId, setDeletingProductId] = useState(null);
+  const [fetchedSellerOrders, setFetchedSellerOrders] = useState(null);
 
-  // Filter products belonging to current seller
+  useEffect(() => {
+    async function fetchSellerOrders() {
+      if (!user || !token || token.startsWith('mock_jwt_')) {
+        setFetchedSellerOrders(null);
+        return;
+      }
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/orders/seller`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setFetchedSellerOrders(Array.isArray(data.data) ? data.data : []);
+        }
+      } catch {
+        // Fallback to filtered prop orders
+      }
+    }
+    fetchSellerOrders();
+  }, [user?.id, token, orders]);
+
+  if (!user || (user.role !== 'seller' && user.role !== 'admin')) {
+    return (
+      <div className="min-h-screen bg-warm-50 py-16 px-4 text-center">
+        <p className="font-serif text-xl font-bold text-warm-900">Seller access required</p>
+        <button
+          onClick={onBackToMarketplace}
+          className="mt-4 px-5 py-2.5 rounded-full text-xs font-semibold text-white bg-rose-700"
+        >
+          Back to Marketplace Shop
+        </button>
+      </div>
+    );
+  }
+
+  // Filter products belonging strictly to current seller
   const sellerProducts = products.filter(p =>
-    p.artisan?.id === user?.id ||
-    p.sellerId === user?.id ||
-    (user?.email === 'meera@saffronsage.com' &&
-      p.artisan?.name === 'Meera Patel') ||
-    (!user?.id && true)
+    p.artisan?.id === user.id ||
+    p.sellerId === user.id ||
+    (user.id === 'usr-seller-1' && p.artisan?.name === 'Meera Patel')
   );
 
-  // Filter orders containing products from this seller
-  const sellerOrders = orders.filter(o =>
-    o.items && o.items.some(item =>
-      item.artisan?.id === user?.id ||
-      item.artisan?.name?.toLowerCase() === user?.name?.toLowerCase() ||
-      (user?.email === 'meera@saffronsage.com' &&
-        item.artisan?.name === 'Meera Patel') ||
-      true
-    )
-  );
+  // Filter orders containing strictly products from this seller
+  const sellerOrders = fetchedSellerOrders !== null
+    ? fetchedSellerOrders
+    : orders.filter(o =>
+        o.items && o.items.some(item =>
+          item.artisan?.id === user.id ||
+          (user.id === 'usr-seller-1' && item.artisan?.name === 'Meera Patel') ||
+          (user.name && item.artisan?.name?.toLowerCase() === user.name.toLowerCase())
+        )
+      );
 
   const totalStock = sellerProducts.reduce(
     (sum, p) => sum + (p.stock || 10),

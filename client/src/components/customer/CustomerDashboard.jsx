@@ -11,9 +11,7 @@ import {
   Sparkles
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:5000';
+import { API_BASE_URL } from '../../config/api';
 
 export default function CustomerDashboard({
   orders = [],
@@ -29,10 +27,13 @@ export default function CustomerDashboard({
   const [customerOrders, setCustomerOrders] = useState(orders);
   const [loadingOrders, setLoadingOrders] = useState(false);
 
-  // Fetch updated orders from backend
+  // Fetch updated orders strictly for the logged-in user
   useEffect(() => {
     async function fetchOrders() {
-      if (!token) return;
+      if (!user || !token || token.startsWith('mock_jwt_')) {
+        setCustomerOrders(orders);
+        return;
+      }
 
       setLoadingOrders(true);
 
@@ -45,26 +46,21 @@ export default function CustomerDashboard({
 
         if (res.ok) {
           const data = await res.json();
-
-          if (data.data && data.data.length > 0) {
-            setCustomerOrders(data.data);
-          }
+          setCustomerOrders(Array.isArray(data.data) ? data.data : []);
         }
       } catch {
-        // Keep the existing in-memory orders if the request fails
+        // Keep user-scoped orders if offline
       } finally {
         setLoadingOrders(false);
       }
     }
 
     fetchOrders();
-  }, [token]);
+  }, [user?.id, token]);
 
-  // Sync when prop orders change
+  // Sync whenever user-scoped orders prop updates (including empty list)
   useEffect(() => {
-    if (orders.length > 0) {
-      setCustomerOrders(orders);
-    }
+    setCustomerOrders(orders);
   }, [orders]);
 
   const wishlistProducts = products.filter(p =>
@@ -343,10 +339,15 @@ export default function CustomerDashboard({
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-warm-200">
+                        <div className="pt-2 border-t border-warm-200 space-y-1">
                           <p className="text-[10px] text-warm-500">
                             Payment: {order.paymentMethod || 'Confirmed'}
                           </p>
+                          {order.paymentStatus && (
+                            <p className="text-[10px] font-semibold text-warm-700">
+                              Payment Status: {order.paymentStatus}
+                            </p>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -400,7 +401,7 @@ export default function CustomerDashboard({
                     <div>
                       <div className="relative aspect-square">
                         <img
-                          src={product.images[0]}
+                          src={product.images?.[0] || ''}
                           alt={product.title}
                           className="w-full h-full object-cover"
                         />

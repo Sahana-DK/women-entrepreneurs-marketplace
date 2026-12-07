@@ -113,7 +113,7 @@ export default function FeaturedProducts({
                     onClick={() => onViewProduct && onViewProduct(product.id)}
                   >
                     <img
-                      src={product.images[0]}
+                      src={product.images?.[0] || ''}
                       alt={product.title}
                       className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-500"
                       onError={(e) => {
@@ -155,9 +155,9 @@ export default function FeaturedProducts({
                     <div>
                       {/* Maker / Artisan attribution */}
                       <p className="text-xs text-rose-700 font-semibold mb-1 flex items-center gap-1">
-                        <span>By {product.artisan.name}</span>
+                        <span>By {product.artisan?.name || 'Artisan Maker'}</span>
                         <span className="text-warm-300">•</span>
-                        <span className="text-warm-500 font-normal">{product.artisan.brand}</span>
+                        <span className="text-warm-500 font-normal">{product.artisan?.brand || ''}</span>
                       </p>
 
                       {/* Title */}
@@ -175,7 +175,7 @@ export default function FeaturedProducts({
 
                       {/* Tags */}
                       <div className="flex flex-wrap gap-1.5 mt-3">
-                        {product.tags.map((tag, i) => (
+                        {(product.tags || []).map((tag, i) => (
                           <span
                             key={i}
                             className="text-[10px] px-2 py-0.5 rounded-md bg-warm-100 text-warm-700 border border-warm-200"

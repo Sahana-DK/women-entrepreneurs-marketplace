@@ -225,7 +225,7 @@ export default function PublicStorefront({
                         onClick={() => onViewProduct && onViewProduct(product.id)}
                       >
                         <img
-                          src={product.images[0]}
+                          src={product.images?.[0] || ''}
                           alt={product.title}
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />

@@ -1,5 +1,5 @@
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   ShieldCheck,
@@ -8,35 +8,56 @@ import {
   CheckCircle2,
   Truck,
   CreditCard,
-  Banknote
+  Banknote,
+  Trash2,
+  Plus
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:5000';
+import { API_BASE_URL } from '../../config/api';
 
 export default function CheckoutModal({
   isOpen,
   onClose,
   cartItems,
+  savedAddresses = [],
+  onSaveAddress,
+  onDeleteAddress,
   onOrderSuccess
 }) {
   const { user, token } = useAuth();
 
-  const [formData, setFormData] = useState({
-    name: user?.name || '',
-    email: user?.email || '',
-    street: '42 Lotus Boulevard, Apt 4B',
-    city: 'Jaipur',
-    state: 'Rajasthan',
-    postalCode: '302001',
-    country: 'India',
-    paymentMethod: 'card'
-  });
+  const getDefaultForm = () => {
+    const defaultAddr =
+      savedAddresses.find(a => a.isDefault) || savedAddresses[0] || null;
+    return {
+      addressId: defaultAddr?.id || '',
+      name: defaultAddr?.name || user?.name || '',
+      email: defaultAddr?.email || user?.email || '',
+      street: defaultAddr?.street || '',
+      city: defaultAddr?.city || '',
+      state: defaultAddr?.state || '',
+      postalCode: defaultAddr?.postalCode || '',
+      country: defaultAddr?.country || '',
+      paymentMethod: 'card',
+      paymentOutcome: 'success'
+    };
+  };
+
+  const [formData, setFormData] = useState(getDefaultForm);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [orderConfirmed, setOrderConfirmed] = useState(null);
+
+  // Sync user-specific details & saved address only when modal opens or user switches
+  // (Exclude savedAddresses so saving an address on checkout never clears orderConfirmed)
+  useEffect(() => {
+    if (isOpen) {
+      setOrderConfirmed(null);
+      setError('');
+      setFormData(getDefaultForm());
+    }
+  }, [isOpen, user?.id]);
 
   if (!isOpen) return null;
 
@@ -75,10 +96,12 @@ export default function CheckoutModal({
       total: Number(total.toFixed(2)),
       paymentMethod:
         formData.paymentMethod === 'card'
-          ? 'Credit Card (Mock Auth)'
+          ? 'Credit Card (Test Mode)'
           : formData.paymentMethod === 'upi'
-          ? 'UPI / Direct Bank Transfer'
-          : 'Cash on Delivery'
+          ? 'UPI / Direct Bank (Test Mode)'
+          : 'Cash on Delivery',
+      paymentOutcome:
+        formData.paymentMethod === 'cod' ? 'cod' : formData.paymentOutcome
     };
 
     try {
@@ -98,6 +121,18 @@ export default function CheckoutModal({
 
       if (res.ok) {
         const data = await res.json();
+        if (onSaveAddress) {
+          onSaveAddress({
+            id: formData.addressId || undefined,
+            name: formData.name,
+            email: formData.email,
+            street: formData.street,
+            city: formData.city,
+            state: formData.state,
+            postalCode: formData.postalCode,
+            country: formData.country
+          });
+        }
         setOrderConfirmed(data.data);
         onOrderSuccess(data.data);
       } else {
@@ -201,6 +236,17 @@ export default function CheckoutModal({
                 </span>
               </div>
 
+              {orderConfirmed.paymentStatus && (
+                <div className="flex justify-between items-center">
+                  <span className="text-warm-500 font-medium">
+                    Payment Status:
+                  </span>
+                  <span className="font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                    {orderConfirmed.paymentStatus}
+                  </span>
+                </div>
+              )}
+
               <div className="flex justify-between items-center">
                 <span className="text-warm-500 font-medium">
                   Total Paid:
@@ -249,10 +295,85 @@ export default function CheckoutModal({
               <div className="lg:col-span-7 space-y-5">
 
                 <div>
-                  <h3 className="font-serif text-sm font-bold text-warm-900 mb-3 flex items-center gap-2">
-                    <Truck className="w-4 h-4 text-rose-700" />
-                    <span>Shipping Destination</span>
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <h3 className="font-serif text-sm font-bold text-warm-900 flex items-center gap-2">
+                      <Truck className="w-4 h-4 text-rose-700" />
+                      <span>Shipping Destination</span>
+                    </h3>
+                    <div className="flex items-center gap-1.5">
+                      {savedAddresses.length > 0 && (
+                        <select
+                          aria-label="Saved shipping addresses"
+                          value={formData.addressId || ''}
+                          onChange={(e) => {
+                            const selected = savedAddresses.find(a => a.id === e.target.value);
+                            if (selected) {
+                              setFormData(prev => ({
+                                ...prev,
+                                addressId: selected.id,
+                                name: selected.name || prev.name,
+                                email: selected.email || prev.email,
+                                street: selected.street || '',
+                                city: selected.city || '',
+                                state: selected.state || '',
+                                postalCode: selected.postalCode || '',
+                                country: selected.country || ''
+                              }));
+                            }
+                          }}
+                          className="text-[11px] px-2 py-1 rounded-lg border border-warm-300 bg-warm-50 text-warm-800 focus:outline-none focus:ring-2 focus:ring-rose-400 max-w-[160px]"
+                        >
+                          <option value="">-- New Address --</option>
+                          {savedAddresses.map(addr => (
+                            <option key={addr.id} value={addr.id}>
+                              {addr.street}, {addr.city}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      {formData.addressId && onDeleteAddress && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onDeleteAddress(formData.addressId);
+                            setFormData(prev => ({
+                              ...prev,
+                              addressId: '',
+                              street: '',
+                              city: '',
+                              state: '',
+                              postalCode: '',
+                              country: ''
+                            }));
+                          }}
+                          title="Delete selected address"
+                          className="p-1.5 rounded-lg border border-warm-200 text-warm-500 hover:text-rose-700 hover:bg-rose-50"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {savedAddresses.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFormData(prev => ({
+                              ...prev,
+                              addressId: '',
+                              street: '',
+                              city: '',
+                              state: '',
+                              postalCode: '',
+                              country: ''
+                            }))
+                          }
+                          title="Add new address"
+                          className="p-1.5 rounded-lg border border-warm-200 text-warm-600 hover:text-rose-700 hover:bg-rose-50"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
 
@@ -442,6 +563,27 @@ export default function CheckoutModal({
                     </button>
 
                   </div>
+
+                  {formData.paymentMethod !== 'cod' && (
+                    <div className="mt-3 p-2.5 rounded-xl bg-warm-50 border border-warm-200 flex items-center justify-between gap-2 text-[11px]">
+                      <span className="text-warm-600 font-medium">
+                        Test Mode Outcome:
+                      </span>
+                      <select
+                        aria-label="Test mode payment outcome"
+                        value={formData.paymentOutcome}
+                        onChange={e =>
+                          setFormData({ ...formData, paymentOutcome: e.target.value })
+                        }
+                        className="px-2 py-1 rounded-lg border border-warm-300 bg-white text-warm-800 font-semibold focus:outline-none focus:ring-2 focus:ring-rose-400"
+                      >
+                        <option value="success">Success (Paid)</option>
+                        <option value="pending">Pending Confirmation</option>
+                        <option value="failed">Simulate Failed Payment</option>
+                        <option value="cancelled">Simulate Cancelled</option>
+                      </select>
+                    </div>
+                  )}
                 </div>
 
               </div>

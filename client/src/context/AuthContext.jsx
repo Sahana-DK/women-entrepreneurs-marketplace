@@ -1,55 +1,66 @@
-
 import React, {
   createContext,
   useContext,
   useState,
-  useEffect
+  useEffect,
+  useCallback
 } from 'react';
+
+import { API_BASE } from '../config/api';
 
 const AuthContext = createContext();
 
-// Uses Render in production and localhost during development
-const API_BASE = `${
-  import.meta.env.VITE_API_URL || 'http://localhost:5000'
-}/api`;
-
-// Demo fallback accounts for offline testing
+// Demo fallback accounts for offline testing when backend server is unreachable
 const DEMO_ACCOUNTS = {
   customer: {
-    id: "usr-customer-1",
-    name: "Aria Montgomery",
-    email: "customer@shecommerce.com",
-    role: "customer",
-    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80"
+    id: 'usr-customer-1',
+    name: 'Aria Montgomery',
+    email: 'customer@shecommerce.com',
+    role: 'customer',
+    avatar: 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=200&q=80',
+    wishlist: ['prod-1', 'prod-3'],
+    cart: [],
+    shippingAddresses: []
   },
   seller: {
-    id: "usr-seller-1",
-    name: "Meera Patel",
-    email: "meera@saffronsage.com",
-    role: "seller",
-    businessName: "Saffron & Sage Botanicals",
-    craftCategory: "Natural Skincare",
+    id: 'usr-seller-1',
+    name: 'Meera Patel',
+    email: 'meera@saffronsage.com',
+    role: 'seller',
+    businessName: 'Saffron & Sage Botanicals',
+    craftCategory: 'Natural Skincare',
     isVerified: true,
-    avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80"
+    avatar: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&w=200&q=80',
+    wishlist: [],
+    cart: [],
+    shippingAddresses: []
   },
   admin: {
-    id: "usr-admin-1",
-    name: "Kavita Rao",
-    email: "admin@shecommerce.com",
-    role: "admin",
-    avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&q=80"
+    id: 'usr-admin-1',
+    name: 'Kavita Rao',
+    email: 'admin@shecommerce.com',
+    role: 'admin',
+    avatar: 'https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&w=200&q=80',
+    wishlist: [],
+    cart: [],
+    shippingAddresses: []
   }
 };
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-
   const [token, setToken] = useState(
     () => localStorage.getItem('shecommerce_token') || null
   );
-
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+
+  const logout = useCallback(() => {
+    setUser(null);
+    setToken(null);
+    localStorage.removeItem('shecommerce_token');
+    localStorage.removeItem('shecommerce_user');
+  }, []);
 
   // Verify stored token on initial load
   useEffect(() => {
@@ -61,10 +72,27 @@ export function AuthProvider({ children }) {
         return;
       }
 
+      // Offline demo token fallback
+      if (storedToken.startsWith('mock_jwt_')) {
+        const savedUser = localStorage.getItem('shecommerce_user');
+        if (savedUser) {
+          try {
+            setUser(JSON.parse(savedUser));
+            setToken(storedToken);
+          } catch {
+            logout();
+          }
+        } else {
+          logout();
+        }
+        setLoading(false);
+        return;
+      }
+
       try {
         const res = await fetch(`${API_BASE}/auth/me`, {
           headers: {
-            'Authorization': `Bearer ${storedToken}`
+            Authorization: `Bearer ${storedToken}`
           }
         });
 
@@ -72,12 +100,22 @@ export function AuthProvider({ children }) {
           const data = await res.json();
           setUser(data.user);
           setToken(storedToken);
-        } else {
+          localStorage.setItem('shecommerce_user', JSON.stringify(data.user));
+        } else if (res.status === 401 || res.status === 403) {
           logout();
+        } else {
+          const savedUser = localStorage.getItem('shecommerce_user');
+          if (savedUser) {
+            try {
+              setUser(JSON.parse(savedUser));
+            } catch {
+              logout();
+            }
+          }
         }
-      } catch (err) {
+      } catch {
+        // Preserve session across transient network / cold-start errors
         const savedUser = localStorage.getItem('shecommerce_user');
-
         if (savedUser) {
           try {
             setUser(JSON.parse(savedUser));
@@ -91,6 +129,15 @@ export function AuthProvider({ children }) {
     }
 
     initAuth();
+  }, [logout]);
+
+  const updateStoredUser = useCallback((updates) => {
+    setUser(prev => {
+      if (!prev) return prev;
+      const next = { ...prev, ...updates };
+      localStorage.setItem('shecommerce_user', JSON.stringify(next));
+      return next;
+    });
   }, []);
 
   const login = async (email, password) => {
@@ -102,10 +149,13 @@ export function AuthProvider({ children }) {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify({ email, password })
+        body: JSON.stringify({
+          email: (email || '').trim().toLowerCase(),
+          password
+        })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         throw new Error(data.message || 'Login failed.');
@@ -115,21 +165,22 @@ export function AuthProvider({ children }) {
       setToken(data.token);
 
       localStorage.setItem('shecommerce_token', data.token);
-      localStorage.setItem(
-        'shecommerce_user',
-        JSON.stringify(data.user)
-      );
+      localStorage.setItem('shecommerce_user', JSON.stringify(data.user));
 
       return {
         success: true,
         user: data.user
       };
     } catch (err) {
-      setError(err.message);
-
+      const isNetworkError = err instanceof TypeError;
+      const friendlyMsg = isNetworkError
+        ? 'Cannot connect to server. Please check that the backend is online and CORS allows this site.'
+        : err.message;
+      setError(friendlyMsg);
       return {
         success: false,
-        error: err.message
+        error: friendlyMsg,
+        isNetworkError
       };
     }
   };
@@ -143,10 +194,14 @@ export function AuthProvider({ children }) {
         headers: {
           'Content-Type': 'application/json'
         },
-        body: JSON.stringify(userData)
+        body: JSON.stringify({
+          ...userData,
+          name: (userData.name || '').trim(),
+          email: (userData.email || '').trim().toLowerCase()
+        })
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
         throw new Error(data.message || 'Registration failed.');
@@ -156,10 +211,7 @@ export function AuthProvider({ children }) {
       setToken(data.token);
 
       localStorage.setItem('shecommerce_token', data.token);
-      localStorage.setItem(
-        'shecommerce_user',
-        JSON.stringify(data.user)
-      );
+      localStorage.setItem('shecommerce_user', JSON.stringify(data.user));
 
       return {
         success: true,
@@ -167,24 +219,19 @@ export function AuthProvider({ children }) {
         message: data.message
       };
     } catch (err) {
-      setError(err.message);
-
+      const isNetworkError = err instanceof TypeError;
+      const friendlyMsg = isNetworkError
+        ? 'Cannot connect to server. Please check that the backend is online and CORS allows this site.'
+        : err.message;
+      setError(friendlyMsg);
       return {
         success: false,
-        error: err.message
+        error: friendlyMsg
       };
     }
   };
 
-  const logout = () => {
-    setUser(null);
-    setToken(null);
-
-    localStorage.removeItem('shecommerce_token');
-    localStorage.removeItem('shecommerce_user');
-  };
-
-  // Demo account login
+  // Demo account login (only uses offline fallback if backend server is unreachable)
   const loginAsDemo = async (role = 'seller') => {
     const creds = {
       customer: {
@@ -201,33 +248,24 @@ export function AuthProvider({ children }) {
       }
     }[role];
 
-    if (!creds) return;
+    if (!creds) return { success: false };
 
-    try {
-      const res = await login(creds.email, creds.password);
-
-      if (!res.success) {
-        const demoUser = DEMO_ACCOUNTS[role];
-
-        setUser(demoUser);
-        setToken(`mock_jwt_${role}`);
-
-        localStorage.setItem(
-          'shecommerce_user',
-          JSON.stringify(demoUser)
-        );
-      }
-    } catch {
-      const demoUser = DEMO_ACCOUNTS[role];
-
-      setUser(demoUser);
-      setToken(`mock_jwt_${role}`);
-
-      localStorage.setItem(
-        'shecommerce_user',
-        JSON.stringify(demoUser)
-      );
+    const res = await login(creds.email, creds.password);
+    if (res.success) {
+      return res;
     }
+
+    if (res.isNetworkError) {
+      const demoUser = DEMO_ACCOUNTS[role];
+      const offlineToken = `mock_jwt_${role}`;
+      setUser(demoUser);
+      setToken(offlineToken);
+      localStorage.setItem('shecommerce_token', offlineToken);
+      localStorage.setItem('shecommerce_user', JSON.stringify(demoUser));
+      return { success: true, user: demoUser };
+    }
+
+    return res;
   };
 
   return (
@@ -242,6 +280,7 @@ export function AuthProvider({ children }) {
         register,
         logout,
         loginAsDemo,
+        updateStoredUser,
         setError
       }}
     >
@@ -254,9 +293,7 @@ export function useAuth() {
   const context = useContext(AuthContext);
 
   if (!context) {
-    throw new Error(
-      'useAuth must be used within an AuthProvider'
-    );
+    throw new Error('useAuth must be used within an AuthProvider');
   }
 
   return context;

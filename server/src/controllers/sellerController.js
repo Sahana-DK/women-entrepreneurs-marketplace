@@ -1,5 +1,8 @@
 import { entrepreneursSpotlight, products } from '../data/sampleData.js';
 import { users } from '../data/userData.js';
+import { User } from '../models/User.js';
+import { Product } from '../models/Product.js';
+import { isMongoConnected } from '../config/db.js';
 
 // Get all sellers
 export const getAllSellers = (req, res) => {
@@ -11,26 +14,37 @@ export const getAllSellers = (req, res) => {
 };
 
 // Get single seller storefront by ID (e.g. 'ent-1' or 'usr-seller-1')
-export const getSellerById = (req, res) => {
+export const getSellerById = async (req, res) => {
   const { id } = req.params;
 
   // Search in spotlight data
   let seller = entrepreneursSpotlight.find(e => e.id === id);
 
-  // If not found in spotlight, search in user database (for newly registered sellers)
+  // If not found in spotlight, search in MongoDB / memory user store (for registered sellers)
   if (!seller) {
-    const user = users.find(u => u.id === id && u.role === 'seller');
+    let user = null;
+    if (isMongoConnected()) {
+      try {
+        user = await User.findOne({ id, role: 'seller' });
+      } catch {
+        // Fallback
+      }
+    }
+    if (!user) {
+      user = users.find(u => u.id === id && u.role === 'seller');
+    }
+
     if (user) {
       seller = {
         id: user.id,
         name: user.name,
         businessName: user.businessName || `${user.name}'s Studio`,
-        location: "Artisan Studio",
-        craft: user.craftCategory || "Handcrafted Goods",
+        location: user.location || 'Artisan Studio',
+        craft: user.craftCategory || 'Handcrafted Goods',
         story: user.bio || `${user.name} is an independent woman entrepreneur crafting ethical creations in small batches.`,
         avatar: user.avatar,
-        coverImage: "https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=800&q=80",
-        badge: "Verified Artisan",
+        coverImage: 'https://images.pexels.com/photos/4041392/pexels-photo-4041392.jpeg?auto=compress&cs=tinysrgb&w=800',
+        badge: user.isVerified ? 'Verified Artisan' : 'Artisan Maker',
         isVerified: user.isVerified || false
       };
     }
@@ -48,14 +62,28 @@ export const getSellerById = (req, res) => {
     });
   }
 
-  // Find all creations by this seller
-  const sellerProducts = products.filter(p => 
-    p.artisan?.id === seller.id ||
-    p.sellerId === seller.id ||
-    (seller.name && p.artisan?.name?.toLowerCase() === seller.name.toLowerCase())
-  );
+  let sellerProducts = [];
+  if (isMongoConnected()) {
+    try {
+      const orClauses = [{ 'artisan.id': seller.id }, { sellerId: seller.id }];
+      if (seller.name) {
+        orClauses.push({ 'artisan.name': new RegExp(`^${seller.name}$`, 'i') });
+      }
+      sellerProducts = await Product.find({ $or: orClauses });
+    } catch {
+      sellerProducts = [];
+    }
+  }
 
-  res.status(200).json({
+  if (sellerProducts.length === 0) {
+    sellerProducts = products.filter(p =>
+      p.artisan?.id === seller.id ||
+      p.sellerId === seller.id ||
+      (seller.name && p.artisan?.name?.toLowerCase() === seller.name.toLowerCase())
+    );
+  }
+
+  return res.status(200).json({
     success: true,
     data: {
       ...seller,
@@ -64,4 +92,3 @@ export const getSellerById = (req, res) => {
     }
   });
 };
-

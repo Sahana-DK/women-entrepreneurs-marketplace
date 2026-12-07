@@ -2,39 +2,52 @@ import { products } from '../data/sampleData.js';
 import { Product } from '../models/Product.js';
 import { isMongoConnected } from '../config/db.js';
 
+const ownsProduct = (product, user) => {
+  if (!product || !user) return false;
+  if (user.role === 'admin') return true;
+  return (
+    product.sellerId === user.id ||
+    product.artisan?.id === user.id ||
+    (user.id === 'usr-seller-1' && product.artisan?.name === 'Meera Patel')
+  );
+};
+
 // Get all products (Public)
 export const getProducts = async (req, res) => {
   const { category, search, limit, sellerId } = req.query;
 
   if (isMongoConnected()) {
     try {
-      let query = {};
+      const andClauses = [];
       if (category && category !== 'all') {
-        query.$or = [{ categorySlug: category }, { category: new RegExp(`^${category}$`, 'i') }];
-      }
-      if (sellerId) {
-        query.$or = [{ 'artisan.id': sellerId }, { sellerId }];
-      }
-      if (search) {
-        query.$or = [
-          { title: new RegExp(search, 'i') },
-          { description: new RegExp(search, 'i') },
-          { 'artisan.name': new RegExp(search, 'i') }
-        ];
-      }
-
-      let mongoProducts = await Product.find(query).sort({ createdAt: -1 });
-      if (limit) {
-        mongoProducts = mongoProducts.slice(0, parseInt(limit));
-      }
-
-      if (mongoProducts.length > 0) {
-        return res.status(200).json({
-          success: true,
-          count: mongoProducts.length,
-          data: mongoProducts
+        andClauses.push({
+          $or: [{ categorySlug: category }, { category: new RegExp(`^${category}$`, 'i') }]
         });
       }
+      if (sellerId) {
+        andClauses.push({ $or: [{ 'artisan.id': sellerId }, { sellerId }] });
+      }
+      if (search) {
+        andClauses.push({
+          $or: [
+            { title: new RegExp(search, 'i') },
+            { description: new RegExp(search, 'i') },
+            { 'artisan.name': new RegExp(search, 'i') }
+          ]
+        });
+      }
+
+      const query = andClauses.length > 0 ? { $and: andClauses } : {};
+      let mongoProducts = await Product.find(query).sort({ createdAt: -1 });
+      if (limit) {
+        mongoProducts = mongoProducts.slice(0, parseInt(limit, 10));
+      }
+
+      return res.status(200).json({
+        success: true,
+        count: mongoProducts.length,
+        data: mongoProducts
+      });
     } catch {
       // Fallback to memory
     }
@@ -43,7 +56,7 @@ export const getProducts = async (req, res) => {
   let filtered = [...products];
 
   if (category && category !== 'all') {
-    filtered = filtered.filter(p => 
+    filtered = filtered.filter(p =>
       p.categorySlug === category || p.category?.toLowerCase() === category.toLowerCase()
     );
   }
@@ -54,19 +67,19 @@ export const getProducts = async (req, res) => {
 
   if (search) {
     const q = search.toLowerCase();
-    filtered = filtered.filter(p => 
-      p.title.toLowerCase().includes(q) || 
+    filtered = filtered.filter(p =>
+      p.title.toLowerCase().includes(q) ||
       p.description.toLowerCase().includes(q) ||
-      p.artisan?.name.toLowerCase().includes(q) ||
-      p.artisan?.brand.toLowerCase().includes(q)
+      p.artisan?.name?.toLowerCase().includes(q) ||
+      p.artisan?.brand?.toLowerCase().includes(q)
     );
   }
 
   if (limit) {
-    filtered = filtered.slice(0, parseInt(limit));
+    filtered = filtered.slice(0, parseInt(limit, 10));
   }
 
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     count: filtered.length,
     data: filtered
@@ -84,6 +97,10 @@ export const getProductById = async (req, res) => {
           data: mongoProduct
         });
       }
+      return res.status(404).json({
+        success: false,
+        message: `Product with ID '${req.params.id}' not found.`
+      });
     } catch {
       // Fallback to memory
     }
@@ -97,7 +114,7 @@ export const getProductById = async (req, res) => {
     });
   }
 
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     data: product
   });
@@ -109,34 +126,24 @@ export const getMyProducts = async (req, res) => {
 
   if (isMongoConnected()) {
     try {
-      const mongoProducts = await Product.find({
-        $or: [
-          { 'artisan.id': sellerId },
-          { sellerId },
-          { 'artisan.name': req.user.name }
-        ]
-      }).sort({ createdAt: -1 });
-
-      if (mongoProducts.length > 0) {
-        return res.status(200).json({
-          success: true,
-          count: mongoProducts.length,
-          data: mongoProducts
-        });
+      const orClauses = [{ 'artisan.id': sellerId }, { sellerId }];
+      if (sellerId === 'usr-seller-1') {
+        orClauses.push({ 'artisan.name': 'Meera Patel' });
       }
+      const mongoProducts = await Product.find({ $or: orClauses }).sort({ createdAt: -1 });
+      return res.status(200).json({
+        success: true,
+        count: mongoProducts.length,
+        data: mongoProducts
+      });
     } catch {
       // Fallback
     }
   }
 
-  const myProducts = products.filter(p => 
-    p.artisan?.id === sellerId || 
-    p.sellerId === sellerId ||
-    (sellerId === 'usr-seller-1' && p.artisan?.name === 'Meera Patel') ||
-    (p.artisan?.name === req.user.name)
-  );
+  const myProducts = products.filter(p => ownsProduct(p, { ...req.user, role: 'seller' }));
 
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     count: myProducts.length,
     data: myProducts
@@ -167,7 +174,7 @@ export const createProduct = async (req, res) => {
   const categorySlug = category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   const defaultImages = [
-    "https://images.unsplash.com/photo-1608248597359-5613524b0790?auto=format&fit=crop&w=800&q=80"
+    'https://images.pexels.com/photos/3737586/pexels-photo-3737586.jpeg?auto=compress&cs=tinysrgb&w=800'
   ];
 
   const newProduct = {
@@ -189,7 +196,7 @@ export const createProduct = async (req, res) => {
     reviewCount: 0,
     badge: badge || 'New Artisan Creation',
     tags: tags.length > 0 ? tags : ['Handmade', 'Small-Batch', 'Women-Owned'],
-    stock: parseInt(stock) || 10,
+    stock: parseInt(stock, 10) || 10,
     inStock: true,
     createdAt: new Date().toISOString()
   };
@@ -198,13 +205,16 @@ export const createProduct = async (req, res) => {
     try {
       await Product.create(newProduct);
     } catch (err) {
-      console.warn('MongoDB product create note:', err.message);
+      return res.status(500).json({
+        success: false,
+        message: 'Failed to save product: ' + err.message
+      });
     }
   }
 
   products.unshift(newProduct);
 
-  res.status(201).json({
+  return res.status(201).json({
     success: true,
     message: `✨ "${newProduct.title}" has been published to your store!`,
     data: newProduct
@@ -213,17 +223,30 @@ export const createProduct = async (req, res) => {
 
 // Update an existing product (Protected: Owner or Admin)
 export const updateProduct = async (req, res) => {
-  const productIndex = products.findIndex(p => p.id === req.params.id);
+  let existing = null;
 
-  if (productIndex === -1) {
+  if (isMongoConnected()) {
+    try {
+      const mongoDoc = await Product.findOne({ id: req.params.id });
+      if (mongoDoc) existing = mongoDoc.toObject();
+    } catch {
+      // Fallback
+    }
+  }
+
+  const productIndex = products.findIndex(p => p.id === req.params.id);
+  if (!existing && productIndex !== -1) {
+    existing = products[productIndex];
+  }
+
+  if (!existing) {
     return res.status(404).json({
       success: false,
       message: `Product with ID '${req.params.id}' not found.`
     });
   }
 
-  const existing = products[productIndex];
-  if (req.user.role !== 'admin' && existing.sellerId !== req.user.id && existing.artisan?.id !== req.user.id) {
+  if (!ownsProduct(existing, req.user)) {
     return res.status(403).json({
       success: false,
       message: 'Access denied: You can only edit your own products.'
@@ -234,20 +257,23 @@ export const updateProduct = async (req, res) => {
     ...existing,
     ...req.body,
     id: existing.id,
+    sellerId: existing.sellerId,
     updatedAt: new Date().toISOString()
   };
 
-  products[productIndex] = updatedProduct;
+  if (productIndex !== -1) {
+    products[productIndex] = updatedProduct;
+  }
 
   if (isMongoConnected()) {
     try {
-      await Product.findOneAndUpdate({ id: req.params.id }, updatedProduct);
+      await Product.findOneAndUpdate({ id: req.params.id }, updatedProduct, { new: true });
     } catch {
       // Fallback
     }
   }
 
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     message: `Product '${updatedProduct.title}' updated successfully.`,
     data: updatedProduct
@@ -256,24 +282,39 @@ export const updateProduct = async (req, res) => {
 
 // Delete a product (Protected: Owner or Admin)
 export const deleteProduct = async (req, res) => {
-  const productIndex = products.findIndex(p => p.id === req.params.id);
+  let existing = null;
 
-  if (productIndex === -1) {
+  if (isMongoConnected()) {
+    try {
+      const mongoDoc = await Product.findOne({ id: req.params.id });
+      if (mongoDoc) existing = mongoDoc.toObject();
+    } catch {
+      // Fallback
+    }
+  }
+
+  const productIndex = products.findIndex(p => p.id === req.params.id);
+  if (!existing && productIndex !== -1) {
+    existing = products[productIndex];
+  }
+
+  if (!existing) {
     return res.status(404).json({
       success: false,
       message: `Product with ID '${req.params.id}' not found.`
     });
   }
 
-  const existing = products[productIndex];
-  if (req.user.role !== 'admin' && existing.sellerId !== req.user.id && existing.artisan?.id !== req.user.id) {
+  if (!ownsProduct(existing, req.user)) {
     return res.status(403).json({
       success: false,
       message: 'Access denied: You can only delete your own products.'
     });
   }
 
-  products.splice(productIndex, 1);
+  if (productIndex !== -1) {
+    products.splice(productIndex, 1);
+  }
 
   if (isMongoConnected()) {
     try {
@@ -283,7 +324,7 @@ export const deleteProduct = async (req, res) => {
     }
   }
 
-  res.status(200).json({
+  return res.status(200).json({
     success: true,
     message: `Product '${existing.title}' deleted successfully.`
   });

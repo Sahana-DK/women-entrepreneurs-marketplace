@@ -36,7 +36,12 @@ const orderSchema = new mongoose.Schema(
       enum: ['Processing', 'Shipped', 'Delivered', 'Cancelled'],
       default: 'Processing'
     },
-    paymentMethod: { type: String, default: 'Credit Card (Mock Auth)' },
+    paymentMethod: { type: String, default: 'Credit Card (Test Mode)' },
+    paymentStatus: {
+      type: String,
+      enum: ['Paid', 'Pending', 'Failed', 'Cancelled'],
+      default: 'Pending'
+    },
     trackingNumber: { type: String }
   },
   { timestamps: true }

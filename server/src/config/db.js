@@ -8,15 +8,28 @@ import { Order } from '../models/Order.js';
 
 let mongoConnected = false;
 
-export const isMongoConnected = () => mongoConnected;
+export const isMongoConnected = () => mongoConnected || mongoose.connection.readyState === 1;
+
+mongoose.connection.on('connected', () => {
+  mongoConnected = true;
+});
+
+mongoose.connection.on('disconnected', () => {
+  mongoConnected = false;
+});
+
+mongoose.connection.on('error', () => {
+  mongoConnected = false;
+});
 
 export const connectDB = async () => {
   const uri = process.env.MONGODB_URI || 'mongodb://127.0.0.1:27017/shecommerce';
+  const isLocalUri = uri.includes('127.0.0.1') || uri.includes('localhost');
 
   try {
-    // Attempt connection with a short timeout so demo doesn't hang if Mongo isn't running
+    // Allow sufficient timeout for remote MongoDB Atlas cold starts; keep local fallback fast
     await mongoose.connect(uri, {
-      serverSelectionTimeoutMS: 2500
+      serverSelectionTimeoutMS: isLocalUri ? 2500 : 10000
     });
 
     mongoConnected = true;
@@ -28,8 +41,8 @@ export const connectDB = async () => {
     return true;
   } catch (error) {
     mongoConnected = false;
-    console.log(`ℹ️ Notice: MongoDB daemon not detected at '${uri}'.`);
-    console.log(`🛡️ Demonstration Fallback: Resilient in-memory persistence is active. All endpoints, authentication, and order workflows remain 100% operational.`);
+    console.log(`ℹ️ Notice: MongoDB not connected (${error.message}).`);
+    console.log(`🛡️ Demonstration Fallback: Resilient in-memory persistence is active.`);
     return false;
   }
 };

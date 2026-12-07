@@ -9,9 +9,7 @@ import {
   Package
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:5000';
+import { API_BASE_URL } from '../config/api';
 
 export default function RoleDashboardPreview({ currentView, onSwitchView }) {
   const { user, token, logout, loginAsDemo } = useAuth();
@@ -236,8 +234,8 @@ export default function RoleDashboardPreview({ currentView, onSwitchView }) {
             </span>
 
             <button
-              onClick={() => {
-                loginAsDemo('customer');
+              onClick={async () => {
+                await loginAsDemo('customer');
                 onSwitchView('marketplace');
               }}
               className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all ${
@@ -250,8 +248,8 @@ export default function RoleDashboardPreview({ currentView, onSwitchView }) {
             </button>
 
             <button
-              onClick={() => {
-                loginAsDemo('seller');
+              onClick={async () => {
+                await loginAsDemo('seller');
                 onSwitchView('seller-studio');
               }}
               className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all ${
@@ -264,8 +262,8 @@ export default function RoleDashboardPreview({ currentView, onSwitchView }) {
             </button>
 
             <button
-              onClick={() => {
-                loginAsDemo('admin');
+              onClick={async () => {
+                await loginAsDemo('admin');
                 onSwitchView('admin-dashboard');
               }}
               className={`px-2 py-0.5 rounded-full text-[10px] font-semibold transition-all ${

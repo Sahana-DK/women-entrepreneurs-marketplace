@@ -59,7 +59,7 @@ export default function CartDrawer({ isOpen, onClose, cartItems, onUpdateQuantit
                   className="flex gap-4 p-3 rounded-2xl border border-warm-200 bg-warm-50/40"
                 >
                   <img
-                    src={item.images[0]}
+                    src={item.images?.[0] || ''}
                     alt={item.title}
                     className="w-18 h-18 w-20 h-20 object-cover rounded-xl bg-warm-100"
                   />
@@ -77,7 +77,7 @@ export default function CartDrawer({ isOpen, onClose, cartItems, onUpdateQuantit
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                      <p className="text-[11px] text-rose-700 font-medium">By {item.artisan.name}</p>
+                      <p className="text-[11px] text-rose-700 font-medium">By {item.artisan?.name || 'Artisan Maker'}</p>
                     </div>
 
                     <div className="flex items-center justify-between mt-2">

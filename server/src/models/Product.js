@@ -14,8 +14,10 @@ const productSchema = new mongoose.Schema(
     description: { type: String, required: true },
     story: { type: String },
     details: [{ type: String }],
+    tags: [{ type: String }],
     images: [{ type: String }],
     stock: { type: Number, default: 10 },
+    inStock: { type: Boolean, default: true },
     sellerId: { type: String },
     artisan: {
       id: { type: String },

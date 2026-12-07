@@ -80,17 +80,17 @@ export function createOrder(orderData) {
   return newOrder;
 }
 
-export function findOrdersByUser(userId, email) {
-  return orders.filter(o => 
-    (userId && o.userId === userId) || 
-    (email && o.customerEmail?.toLowerCase() === email.toLowerCase())
-  );
+export function findOrdersByUser(userId) {
+  if (!userId) return [];
+  return orders.filter(o => o.userId === userId);
 }
 
 export function findOrdersBySeller(sellerId, sellerName) {
+  if (!sellerId) return [];
   return orders.filter(o =>
-    o.items && o.items.some(item => 
-      item.artisan?.id === sellerId || 
+    o.items && o.items.some(item =>
+      item.artisan?.id === sellerId ||
+      (sellerId === 'usr-seller-1' && item.artisan?.name === 'Meera Patel') ||
       (sellerName && item.artisan?.name?.toLowerCase() === sellerName.toLowerCase())
     )
   );

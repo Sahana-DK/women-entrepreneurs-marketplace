@@ -1,16 +1,16 @@
+
 import React, { useState } from 'react';
 import { X, Sparkles, Image, Check, AlertCircle, Wand2, Tag, DollarSign, Layers } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { API_BASE_URL } from '../../config/api';
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:5000';
 // Aesthetic preset images for quick artisan product creation
 const IMAGE_PRESETS = [
-  { label: 'Botanical Skincare', url: 'https://images.unsplash.com/photo-1608248597359-5613524b0790?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Earthen Ceramics', url: 'https://images.unsplash.com/photo-1610701596007-11502861dcfa?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Artisan Jewelry', url: 'https://images.unsplash.com/photo-1605100804763-247f67b3557e?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Soy Candle', url: 'https://images.unsplash.com/photo-1603006905003-be475563bc59?auto=format&fit=crop&w=800&q=80' },
-  { label: 'Handwoven Textile', url: 'https://images.unsplash.com/photo-1584100936595-c0654b55a2e2?auto=format&fit=crop&w=800&q=80' }
+  { label: 'Botanical Skincare', url: 'https://images.pexels.com/photos/3737586/pexels-photo-3737586.jpeg?auto=compress&cs=tinysrgb&w=800' },
+  { label: 'Earthen Ceramics', url: 'https://images.pexels.com/photos/2162938/pexels-photo-2162938.jpeg?auto=compress&cs=tinysrgb&w=800' },
+  { label: 'Artisan Jewelry', url: 'https://images.pexels.com/photos/1395306/pexels-photo-1395306.jpeg?auto=compress&cs=tinysrgb&w=800' },
+  { label: 'Soy Candle', url: 'https://images.pexels.com/photos/4219863/pexels-photo-4219863.jpeg?auto=compress&cs=tinysrgb&w=800' },
+  { label: 'Handwoven Textile', url: 'https://images.pexels.com/photos/6195129/pexels-photo-6195129.jpeg?auto=compress&cs=tinysrgb&w=800' }
 ];
 
 export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
@@ -74,6 +74,7 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
       });
 
       const data = await res.json();
+
       if (res.ok && data.data) {
         setAiResult(data.data);
       } else {
@@ -89,18 +90,23 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
   // Apply AI generated copy directly to form
   const applyAiContent = () => {
     if (!aiResult) return;
+
     setFormData(prev => ({
       ...prev,
       title: aiResult.suggestedTitle || prev.title,
       description: aiResult.description || prev.description,
-      tagsString: aiResult.suggestedTags ? aiResult.suggestedTags.join(', ') : prev.tagsString
+      tagsString: aiResult.suggestedTags
+        ? aiResult.suggestedTags.join(', ')
+        : prev.tagsString
     }));
+
     setShowAiAssistant(false);
     setAiResult(null);
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
     if (!formData.title || !formData.price) {
       setErrorMessage('Please fill in product title and price.');
       return;
@@ -119,7 +125,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
       description: formData.description,
       category: formData.category,
       price: parseFloat(formData.price),
-      comparePrice: formData.comparePrice ? parseFloat(formData.comparePrice) : null,
+      comparePrice: formData.comparePrice
+        ? parseFloat(formData.comparePrice)
+        : null,
       stock: parseInt(formData.stock) || 10,
       images: [formData.imageUrl],
       badge: formData.badge,
@@ -142,40 +150,12 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
         onProductCreated(data.data);
         onClose();
       } else {
-        // Fallback for offline mode
-        const fallbackProduct = {
-          ...payload,
-          id: `prod-${Date.now()}`,
-          artisan: {
-            id: user?.id || 'usr-seller-1',
-            name: user?.name || 'Meera Patel',
-            brand: user?.businessName || "Maker's Studio"
-          },
-          rating: 5.0,
-          reviewCount: 0,
-          categorySlug: formData.category.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-          inStock: true
-        };
-        onProductCreated(fallbackProduct);
-        onClose();
+        throw new Error(data.message || 'Could not publish product.');
       }
     } catch (err) {
-      // Local fallback
-      const fallbackProduct = {
-        ...payload,
-        id: `prod-${Date.now()}`,
-        artisan: {
-          id: user?.id || 'usr-seller-1',
-          name: user?.name || 'Meera Patel',
-          brand: user?.businessName || "Maker's Studio"
-        },
-        rating: 5.0,
-        reviewCount: 0,
-        categorySlug: formData.category.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        inStock: true
-      };
-      onProductCreated(fallbackProduct);
-      onClose();
+      setErrorMessage(
+        err.message || 'Could not connect to the server. Please try again.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -184,11 +164,14 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
   return (
     <div className="fixed inset-0 z-50 overflow-y-auto">
       {/* Backdrop */}
-      <div onClick={onClose} className="fixed inset-0 bg-warm-900/50 backdrop-blur-xs transition-opacity animate-fade-in" />
+      <div
+        onClick={onClose}
+        className="fixed inset-0 bg-warm-900/50 backdrop-blur-xs transition-opacity animate-fade-in"
+      />
 
       <div className="flex min-h-full items-center justify-center p-4 sm:p-6 text-center">
         <div className="relative transform overflow-hidden rounded-3xl bg-warm-50 text-left shadow-2xl transition-all sm:w-full sm:max-w-2xl border border-warm-200">
-          
+
           {/* Header */}
           <div className="bg-gradient-to-r from-dusty-light via-rose-100 to-warm-100 p-6 border-b border-rose-200/80 flex items-center justify-between">
             <div className="flex items-center gap-2.5">
@@ -196,11 +179,19 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
                 🌸
               </span>
               <div>
-                <h3 className="font-serif text-lg font-bold text-warm-900">Publish New Creation</h3>
-                <p className="text-xs text-warm-600">Add an artisan piece to {user?.businessName || 'Your Storefront'}</p>
+                <h3 className="font-serif text-lg font-bold text-warm-900">
+                  Publish New Creation
+                </h3>
+                <p className="text-xs text-warm-600">
+                  Add an artisan piece to {user?.businessName || 'Your Storefront'}
+                </p>
               </div>
             </div>
-            <button onClick={onClose} className="p-1.5 rounded-full text-warm-500 hover:text-warm-800 hover:bg-white/60 transition-colors">
+
+            <button
+              onClick={onClose}
+              className="p-1.5 rounded-full text-warm-500 hover:text-warm-800 hover:bg-white/60 transition-colors"
+            >
               <X className="w-5 h-5" />
             </button>
           </div>
@@ -222,10 +213,15 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
                     <Sparkles className="w-4 h-4" />
                   </div>
                   <div>
-                    <h4 className="text-xs font-bold text-rose-900">AI Artisan Storyteller</h4>
-                    <p className="text-[11px] text-warm-600">Need help writing an appealing description? Let AI craft it for you.</p>
+                    <h4 className="text-xs font-bold text-rose-900">
+                      AI Artisan Storyteller
+                    </h4>
+                    <p className="text-[11px] text-warm-600">
+                      Need help writing an appealing description? Let AI craft it for you.
+                    </p>
                   </div>
                 </div>
+
                 <button
                   type="button"
                   onClick={() => setShowAiAssistant(!showAiAssistant)}
@@ -252,6 +248,7 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
                         className="w-full px-3 py-2 rounded-xl border border-warm-300 bg-white text-xs focus:ring-2 focus:ring-rose-400"
                       />
                     </div>
+
                     <div>
                       <label className="block text-[11px] font-semibold text-warm-800 mb-1">
                         Tone of Voice
@@ -294,7 +291,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
                   {aiResult && (
                     <div className="p-3.5 rounded-xl bg-white border border-rose-300 shadow-soft space-y-2 text-left">
                       <div className="flex items-center justify-between">
-                        <span className="text-[10px] uppercase font-bold tracking-wider text-rose-700">AI Preview</span>
+                        <span className="text-[10px] uppercase font-bold tracking-wider text-rose-700">
+                          AI Preview
+                        </span>
                         <button
                           type="button"
                           onClick={applyAiContent}
@@ -304,9 +303,16 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
                           <span>Apply to Form</span>
                         </button>
                       </div>
-                      <p className="text-xs font-bold text-warm-900 font-serif">{aiResult.suggestedTitle}</p>
-                      <p className="text-[11px] text-warm-600 italic leading-snug">"{aiResult.tagline}"</p>
-                      <p className="text-[11px] text-warm-700 leading-relaxed line-clamp-3 font-light">{aiResult.description}</p>
+
+                      <p className="text-xs font-bold text-warm-900 font-serif">
+                        {aiResult.suggestedTitle}
+                      </p>
+                      <p className="text-[11px] text-warm-600 italic leading-snug">
+                        "{aiResult.tagline}"
+                      </p>
+                      <p className="text-[11px] text-warm-700 leading-relaxed line-clamp-3 font-light">
+                        {aiResult.description}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -316,7 +322,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
             {/* Title & Category */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-warm-800 mb-1">Product Title *</label>
+                <label className="block text-xs font-semibold text-warm-800 mb-1">
+                  Product Title *
+                </label>
                 <input
                   type="text"
                   name="title"
@@ -329,7 +337,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-warm-800 mb-1">Craft Category *</label>
+                <label className="block text-xs font-semibold text-warm-800 mb-1">
+                  Craft Category *
+                </label>
                 <select
                   name="category"
                   value={formData.category}
@@ -348,7 +358,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
 
             {/* Description */}
             <div>
-              <label className="block text-xs font-semibold text-warm-800 mb-1">Artisan Story & Product Details</label>
+              <label className="block text-xs font-semibold text-warm-800 mb-1">
+                Artisan Story & Product Details
+              </label>
               <textarea
                 name="description"
                 rows={3}
@@ -362,7 +374,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
             {/* Pricing & Stock */}
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-warm-800 mb-1">Price ($) *</label>
+                <label className="block text-xs font-semibold text-warm-800 mb-1">
+                  Price ($) *
+                </label>
                 <input
                   type="number"
                   step="0.01"
@@ -376,7 +390,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-warm-800 mb-1">Original Price ($)</label>
+                <label className="block text-xs font-semibold text-warm-800 mb-1">
+                  Original Price ($)
+                </label>
                 <input
                   type="number"
                   step="0.01"
@@ -389,7 +405,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-warm-800 mb-1">Stock Units</label>
+                <label className="block text-xs font-semibold text-warm-800 mb-1">
+                  Stock Units
+                </label>
                 <input
                   type="number"
                   name="stock"
@@ -403,7 +421,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
 
             {/* Image Selection with 1-Click Presets */}
             <div>
-              <label className="block text-xs font-semibold text-warm-800 mb-1">Product Photography</label>
+              <label className="block text-xs font-semibold text-warm-800 mb-1">
+                Product Photography
+              </label>
               <div className="flex items-center gap-2 mb-2">
                 <input
                   type="url"
@@ -414,8 +434,11 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
                   className="flex-1 px-3.5 py-2 rounded-xl border border-warm-300 bg-white text-xs text-warm-900 focus:ring-2 focus:ring-rose-400"
                 />
               </div>
+
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[10px] text-warm-500 font-medium">Quick Presets:</span>
+                <span className="text-[10px] text-warm-500 font-medium">
+                  Quick Presets:
+                </span>
                 {IMAGE_PRESETS.map((preset, idx) => (
                   <button
                     key={idx}
@@ -436,7 +459,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
             {/* Tags & Badge */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-warm-800 mb-1">Tags (comma separated)</label>
+                <label className="block text-xs font-semibold text-warm-800 mb-1">
+                  Tags (comma separated)
+                </label>
                 <input
                   type="text"
                   name="tagsString"
@@ -448,7 +473,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-warm-800 mb-1">Artisan Badge</label>
+                <label className="block text-xs font-semibold text-warm-800 mb-1">
+                  Artisan Badge
+                </label>
                 <input
                   type="text"
                   name="badge"
@@ -469,6 +496,7 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
               >
                 Cancel
               </button>
+
               <button
                 type="submit"
                 disabled={isSubmitting}
@@ -477,12 +505,9 @@ export default function AddProductModal({ isOpen, onClose, onProductCreated }) {
                 {isSubmitting ? <span>Publishing...</span> : <span>Publish to Marketplace</span>}
               </button>
             </div>
-
           </form>
-
         </div>
       </div>
     </div>
   );
 }
-

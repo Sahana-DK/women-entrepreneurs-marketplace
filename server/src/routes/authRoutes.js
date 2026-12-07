@@ -1,5 +1,12 @@
 import express from 'express';
-import { register, login, getMe } from '../controllers/authController.js';
+import {
+  register,
+  login,
+  getMe,
+  updateCart,
+  updateWishlist,
+  updateAddresses
+} from '../controllers/authController.js';
 import { verifyToken, requireRole } from '../middleware/authMiddleware.js';
 
 const router = express.Router();
@@ -8,8 +15,11 @@ const router = express.Router();
 router.post('/register', register);
 router.post('/login', login);
 
-// Protected: Get current user profile
+// Protected: Get & update current authenticated user's private profile and preferences
 router.get('/me', verifyToken, getMe);
+router.put('/cart', verifyToken, updateCart);
+router.put('/wishlist', verifyToken, updateWishlist);
+router.put('/addresses', verifyToken, updateAddresses);
 
 // Protected: Seller-only zone (Sellers and Admins allowed)
 router.get('/seller-zone', verifyToken, requireRole('seller', 'admin'), (req, res) => {
