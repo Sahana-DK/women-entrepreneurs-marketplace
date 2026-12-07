@@ -26,37 +26,76 @@ export default function AdminDashboard({
   const { user, token } = useAuth();
   const [activeTab, setActiveTab] = useState('orders');
   const [allOrders, setAllOrders] = useState(orders);
+  const [registeredSellers, setRegisteredSellers] = useState(sellers);
   const [orderFilter, setOrderFilter] = useState('all');
   const [statusMessage, setStatusMessage] = useState('');
   const [updatingId, setUpdatingId] = useState(null);
+  const [verifyingSellerId, setVerifyingSellerId] = useState(null);
 
-  // Fetch all orders from backend (Admin only)
+  // Fetch all orders & registered sellers from backend (Admin only)
   useEffect(() => {
-    async function fetchAdminOrders() {
+    async function fetchAdminData() {
       if (!user || user.role !== 'admin' || !token || token.startsWith('mock_jwt_')) return;
 
       try {
-        const res = await fetch(`${API_BASE_URL}/api/orders/admin`, {
-          headers: {
-            Authorization: `Bearer ${token}`
-          }
-        });
+        const [ordersRes, sellersRes] = await Promise.all([
+          fetch(`${API_BASE_URL}/api/orders/admin`, {
+            headers: { Authorization: `Bearer ${token}` }
+          }),
+          fetch(`${API_BASE_URL}/api/sellers/admin/all`, {
+            headers: { Authorization: `Bearer ${token}` }
+          })
+        ]);
 
-        if (res.ok) {
-          const data = await res.json();
+        if (ordersRes.ok) {
+          const data = await ordersRes.json();
           setAllOrders(Array.isArray(data.data) ? data.data : []);
         }
+
+        if (sellersRes.ok) {
+          const sData = await sellersRes.json();
+          if (Array.isArray(sData.data)) {
+            setRegisteredSellers(sData.data);
+          }
+        }
       } catch {
-        // Fallback to prop orders
+        // Fallback to prop data
       }
     }
 
-    fetchAdminOrders();
+    fetchAdminData();
   }, [user?.id, user?.role, token]);
 
   useEffect(() => {
     setAllOrders(orders);
   }, [orders]);
+
+  const handleToggleSellerVerification = async (seller) => {
+    const nextVerified = !seller.isVerified;
+    setVerifyingSellerId(seller.id);
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/sellers/admin/${seller.id}/verify`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`
+        },
+        body: JSON.stringify({ isVerified: nextVerified })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setRegisteredSellers(prev =>
+          prev.map(s => (s.id === seller.id ? data.data : s))
+        );
+        setStatusMessage(data.message || 'Seller verification updated.');
+        setTimeout(() => setStatusMessage(''), 3000);
+      }
+    } catch {
+      // Ignore network error
+    } finally {
+      setVerifyingSellerId(null);
+    }
+  };
 
   if (!user || user.role !== 'admin') {
     return (
@@ -222,7 +261,7 @@ export default function AdminDashboard({
             </div>
             <p className="text-xs text-warm-500 font-medium">Verified Entrepreneurs</p>
             <p className="font-serif text-2xl font-bold text-warm-900 mt-0.5">
-              {sellers.length || 4}
+              {registeredSellers.filter(s => s.isVerified !== false).length}
             </p>
           </div>
 
@@ -379,40 +418,7 @@ export default function AdminDashboard({
             </div>
 
             <div className="divide-y divide-warm-100">
-              {(sellers.length > 0 ? sellers : [
-                {
-                  id: 'artisan-meera',
-                  name: 'Meera Patel',
-                  businessName: 'Saffron & Sage Textiles',
-                  craftCategory: 'Heritage Handloom',
-                  location: 'Jaipur, India',
-                  isVerified: true
-                },
-                {
-                  id: 'artisan-leila',
-                  name: 'Leila Mahmoud',
-                  businessName: 'Oasis Earth Pottery',
-                  craftCategory: 'Terracotta Ceramics',
-                  location: 'Cairo, Egypt',
-                  isVerified: true
-                },
-                {
-                  id: 'artisan-anya',
-                  name: 'Anya Chen',
-                  businessName: 'Silk & Stone Jewelry',
-                  craftCategory: 'Recycled Metals & Pearls',
-                  location: 'Taipei, Taiwan',
-                  isVerified: true
-                },
-                {
-                  id: 'artisan-zahra',
-                  name: 'Zahra Al-Hassan',
-                  businessName: 'Atlas Botanicals',
-                  craftCategory: 'Organic Argan Skincare',
-                  location: 'Marrakech, Morocco',
-                  isVerified: true
-                }
-              ]).map(seller => (
+              {registeredSellers.map(seller => (
                 <div
                   key={seller.id}
                   className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-warm-50/40 transition-colors"
@@ -428,22 +434,42 @@ export default function AdminDashboard({
                           {seller.name}
                         </p>
 
-                        <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
-                          <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                          <span>Verified Artisan</span>
-                        </span>
+                        {seller.isVerified !== false ? (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-200">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                            <span>Verified Artisan</span>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                            <AlertCircle className="w-3 h-3 text-amber-600" />
+                            <span>Pending Verification</span>
+                          </span>
+                        )}
                       </div>
 
                       <p className="text-xs text-warm-600">
-                        {seller.businessName} • {seller.craftCategory} ({seller.location})
+                        {seller.businessName} • {seller.craftCategory || seller.craft} ({seller.email || seller.location})
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-emerald-700 font-semibold bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                      Active Seller
-                    </span>
+                    <button
+                      type="button"
+                      disabled={verifyingSellerId === seller.id}
+                      onClick={() => handleToggleSellerVerification(seller)}
+                      className={`text-xs font-semibold px-3.5 py-1.5 rounded-full border transition-all disabled:opacity-50 ${
+                        seller.isVerified !== false
+                          ? 'text-warm-700 bg-warm-50 border-warm-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-300'
+                          : 'text-white bg-rose-700 border-rose-700 hover:bg-rose-800 shadow-soft'
+                      }`}
+                    >
+                      {verifyingSellerId === seller.id
+                        ? 'Updating...'
+                        : seller.isVerified !== false
+                        ? 'Revoke Badge'
+                        : 'Approve & Verify'}
+                    </button>
                   </div>
                 </div>
               ))}

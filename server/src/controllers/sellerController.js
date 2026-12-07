@@ -1,8 +1,96 @@
 import { entrepreneursSpotlight, products } from '../data/sampleData.js';
-import { users } from '../data/userData.js';
+import { users, upsertMemoryUser } from '../data/userData.js';
 import { User } from '../models/User.js';
 import { Product } from '../models/Product.js';
 import { isMongoConnected } from '../config/db.js';
+
+const sanitizeSeller = (u) => {
+  const obj = u.toObject ? u.toObject() : { ...u };
+  return {
+    id: obj.id,
+    name: obj.name,
+    email: obj.email,
+    role: obj.role,
+    businessName: obj.businessName || `${obj.name}'s Studio`,
+    craftCategory: obj.craftCategory || 'Handcrafted Goods',
+    location: obj.location || 'Artisan Studio',
+    avatar: obj.avatar,
+    isVerified: Boolean(obj.isVerified),
+    createdAt: obj.createdAt
+  };
+};
+
+// Get all registered sellers (Admin only)
+export const getAdminSellers = async (req, res) => {
+  try {
+    if (isMongoConnected()) {
+      const mongoSellers = await User.find({ role: 'seller' }).sort({ createdAt: -1 });
+      return res.status(200).json({
+        success: true,
+        count: mongoSellers.length,
+        data: mongoSellers.map(sanitizeSeller)
+      });
+    }
+
+    const memSellers = users.filter(u => u.role === 'seller').map(sanitizeSeller);
+    return res.status(200).json({
+      success: true,
+      count: memSellers.length,
+      data: memSellers
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to fetch sellers: ' + err.message
+    });
+  }
+};
+
+// Approve or revoke seller verification (Admin only)
+export const verifySellerStatus = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const nextVerified = typeof req.body?.isVerified === 'boolean' ? req.body.isVerified : true;
+
+    let updated = null;
+    if (isMongoConnected()) {
+      const mongoSeller = await User.findOneAndUpdate(
+        { id, role: 'seller' },
+        { isVerified: nextVerified },
+        { new: true }
+      );
+      if (mongoSeller) {
+        updated = upsertMemoryUser(mongoSeller);
+      }
+    } else {
+      const memSeller = users.find(u => u.id === id && u.role === 'seller');
+      if (memSeller) {
+        memSeller.isVerified = nextVerified;
+        updated = memSeller;
+      }
+    }
+
+    if (!updated) {
+      return res.status(404).json({
+        success: false,
+        message: `Seller with ID '${id}' not found.`
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: nextVerified
+        ? `${updated.businessName || updated.name} is now verified.`
+        : `Verification revoked for ${updated.businessName || updated.name}.`,
+      data: sanitizeSeller(updated)
+    });
+  } catch (err) {
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to update seller verification: ' + err.message
+    });
+  }
+};
 
 // Get all sellers
 export const getAllSellers = (req, res) => {
